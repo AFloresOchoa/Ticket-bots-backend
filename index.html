@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="es">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+        <meta name="description" content="" />
+        <meta name="author" content="" />
+        <title>Ticket Bots - Conciertos</title>
+        <!-- Favicon-->
+        <link rel="icon" type="image/x-icon" href="assets/favicon.ico" />
+        <!-- Bootstrap icons-->
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.5.0/font/bootstrap-icons.css" rel="stylesheet" />
+        <!-- Core theme CSS (includes Bootstrap)-->
+        <link href="css/styles.css" rel="stylesheet" />
+    </head>
+    <body>
+        <!-- Navigation-->
+<!-- Barra de navegación: contiene el acceso al inicio de sesión. -->
+        <nav class="navbar navbar-expand-lg navbar-light bg-light">
+            <div class="container px-4 px-lg-5">
+                <a class="navbar-brand" href="#">Ticket Bots</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>
+                <div class="collapse navbar-collapse" id="navbarSupportedContent">
+                    <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-4">
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" data-bs-toggle="modal"
+                            data-bs-target="#modal-registro">Crear cuenta</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" data-bs-toggle="modal"
+                            data-bs-target="#modal-login">Iniciar sesión</a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+        <!-- Header-->
+<!-- Encabezado principal que presenta el catálogo de conciertos. -->
+        <header class="bg-dark py-5">
+            <div class="container px-4 px-lg-5 my-5">
+                <div class="text-center text-white">
+                    <h1 class="display-4 fw-bolder">Conciertos Disponibles</h1>
+                    <p class="lead fw-normal text-white-50 mb-0">En esta página encontrarás las mejores precios de boletos para conciertos musicales</p>
+                </div>
+            </div>
+        </header>
+        <!-- Section-->
+<!-- Catálogo: los cuatro recuadros se llenan con información del backend. -->
+        <section class="py-5">
+            <div class="container px-4 px-lg-5 mt-5">
+                <div class="row gx-4 gx-lg-5 row-cols-2 row-cols-md-3 row-cols-xl-4 justify-content-center">
+                    <div class="col mb-5">
+                        <div class="card h-100">
+                            <!-- Product image-->
+                            <img class="card-img-top" src="clasica.jpg" alt="..." />
+                            <!-- Product details-->
+                            <div class="card-body p-4">
+                                <div class="text-center">
+                                    <!-- Product name-->
+                                    <h5 class="fw-bolder" id="nombre-evento">Concierto de Prueba</h5>
+                                    <p id="fecha-evento"></p>
+                                    <p id="hora-evento"></p>
+                                    <p id="recinto-evento"></p>
+                                    <!-- Product price-->
+                                    <span id="precio-evento">$500.00</span>
+                                </div>
+                            </div>
+                            <!-- Product actions-->
+                            <div class="card-footer p-4 pt-0 border-top-0 bg-transparent">
+                                <div class="text-center"><a class="btn btn-outline-dark mt-auto" href="#" id="seleccionar-boletos">Seleccionar Boletos</a></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col mb-5">
+    <div class="card h-100">
+        <img class="card-img-top"
+             src="rock.jpg"
+             alt="Imagen del concierto" />
+
+        <div class="card-body p-4">
+            <div class="text-center">
+                <h5 class="fw-bolder" id="nombre-evento-2">
+                    Cargando concierto...
+                </h5>
+
+                <p id="fecha-evento-2"></p>
+                <p id="hora-evento-2"></p>
+                <p id="recinto-evento-2"></p>
+                <span id="precio-evento-2"></span>
+            </div>
+        </div>
+
+        <div class="card-footer p-4 pt-0 border-top-0 bg-transparent">
+            <div class="text-center">
+                <a class="btn btn-outline-dark mt-auto"
+                   href="#"
+                   id="seleccionar-boletos-2">
+                    Seleccionar boletos
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+                    <div class="col mb-5">
+    <div class="card h-100">
+        <img class="card-img-top"
+             src="electronica.jpg"
+             alt="Imagen del concierto" />
+
+        <div class="card-body p-4">
+            <div class="text-center">
+                <h5 class="fw-bolder" id="nombre-evento-3">
+                    Cargando concierto...
+                </h5>
+
+                <p id="fecha-evento-3"></p>
+                <p id="hora-evento-3"></p>
+                <p id="recinto-evento-3"></p>
+                <span id="precio-evento-3"></span>
+            </div>
+        </div>
+
+        <div class="card-footer p-4 pt-0 border-top-0 bg-transparent">
+            <div class="text-center">
+                <a class="btn btn-outline-dark mt-auto"
+                   href="#"
+                   id="seleccionar-boletos-3">
+                    Seleccionar boletos
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+                    <div class="col mb-5">
+    <div class="card h-100">
+        <img class="card-img-top"
+             src="pop.jpg"
+             alt="Imagen del concierto" />
+
+        <div class="card-body p-4">
+            <div class="text-center">
+                <h5 class="fw-bolder" id="nombre-evento-4">
+                    Cargando concierto...
+                </h5>
+
+                <p id="fecha-evento-4"></p>
+                <p id="hora-evento-4"></p>
+                <p id="recinto-evento-4"></p>
+                <span id="precio-evento-4"></span>
+            </div>
+        </div>
+
+        <div class="card-footer p-4 pt-0 border-top-0 bg-transparent">
+            <div class="text-center">
+                <a class="btn btn-outline-dark mt-auto"
+                   href="#"
+                   id="seleccionar-boletos-4">
+                    Seleccionar boletos
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+                </div>
+            </div>     
+        </section>
+<!-- Ventana de inicio de sesión con correo y contraseña. -->
+        <!-- Ventana para crear una cuenta -->
+<div class="modal fade" id="modal-registro" tabindex="-1"
+     aria-labelledby="titulo-registro" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="titulo-registro">
+                    Crear cuenta
+                </h5>
+
+                <button type="button" class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Cerrar"></button>
+            </div>
+
+            <div class="modal-body">
+                <form id="form-registro">
+                    <div class="mb-3">
+                        <label for="nombre-registro" class="form-label">
+                            Nombre
+                        </label>
+                        <input type="text" class="form-control"
+                               id="nombre-registro"
+                               autocomplete="name" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="email-registro" class="form-label">
+                            Correo electrónico
+                        </label>
+                        <input type="email" class="form-control"
+                               id="email-registro"
+                               autocomplete="email" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="contrasena-registro" class="form-label">
+                            Contraseña
+                        </label>
+                        <input type="password" class="form-control"
+                               id="contrasena-registro"
+                               autocomplete="new-password" required>
+                    </div>
+
+                    <p id="mensaje-registro" role="status"
+                       aria-live="polite"></p>
+
+                    <button type="submit" class="btn btn-dark w-100">
+                        Crear cuenta
+                    </button>
+                </form>
+            </div>
+
+        </div>
+    </div>
+</div>
+        <div class="modal fade" id="modal-login" tabindex="-1"
+     aria-labelledby="titulo-login" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="titulo-login">
+                    Iniciar sesión
+                </h5>
+                <button type="button" class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Cerrar"></button>
+            </div>
+
+            <div class="modal-body">
+                <form id="form-login">
+                    <div class="mb-3">
+                        <label for="email-login" class="form-label">
+                            Correo electrónico
+                        </label>
+                        <input type="email" class="form-control"
+                               id="email-login"
+                               autocomplete="username" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="contrasena-login" class="form-label">
+                            Contraseña
+                        </label>
+                        <input type="password" class="form-control"
+                               id="contrasena-login"
+                               autocomplete="current-password" required>
+                    </div>
+
+                    <p id="mensaje-login" role="status"
+                       aria-live="polite"></p>
+
+                    <button type="submit" class="btn btn-dark w-100">
+                        Entrar
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- Ventana para elegir, reservar y comprar un boleto. -->
+<div class="modal fade" id="modal-boletos" tabindex="-1"
+     aria-labelledby="titulo-boletos" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="titulo-boletos">
+                    Seleccionar boleto
+                </h5>
+                <button type="button" class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Cerrar"></button>
+            </div>
+
+            <div class="modal-body">
+                <label for="boleto-elegido" class="form-label">
+                    Boletos disponibles
+                </label>
+                <select id="boleto-elegido" class="form-select"
+                        disabled></select>
+
+                <p id="mensaje-boletos" class="mt-3"
+                   role="status" aria-live="polite"></p>
+                   <button type="button" id="reservar-boleto" class="btn btn-dark w-100">Reservar boleto</button>
+                   <button type="button" id="confirmar-compra" class="btn btn-outline-dark w-100 mt-2" disabled>Confirmar compra simulada</button>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- Reto de validación -->
+<div class="modal fade"
+     id="modal-reto"
+     tabindex="-1"
+     aria-labelledby="titulo-reto"
+     aria-hidden="true">
+
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="titulo-reto">
+                    Verificación para continuar
+                </h5>
+
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"
+                        aria-label="Cerrar">
+                </button>
+            </div>
+
+            <div class="modal-body">
+                <p>
+                    Resuelve la siguiente situación para continuar.
+                </p>
+
+                <p id="situacion-reto"></p>
+
+                <p id="pregunta-reto" class="fw-bold"></p>
+
+                <form id="form-reto">
+                    <fieldset id="opciones-reto"
+                              class="border-0 p-0 m-0">
+                        <legend class="fs-6">
+                            Selecciona el objeto adecuado
+                        </legend>
+
+                        <div id="lista-opciones-reto"
+                             class="d-grid gap-2">
+                        </div>
+                    </fieldset>
+
+                    <p id="intentos-reto"
+                       class="small text-muted mt-3"></p>
+
+                    <p id="mensaje-reto"
+                       role="status"
+                       aria-live="polite"></p>
+
+                    <button type="submit"
+                            id="responder-reto"
+                            class="btn btn-dark w-100"
+                            disabled>
+                        Comprobar respuesta
+                    </button>
+                </form>
+            </div>
+
+        </div>
+    </div>
+</div>
+        <!-- Footer-->
+        <footer class="py-5 bg-dark">
+            <div class="container"><p class="m-0 text-center text-white">Ticket Bots - Prototipo de venta de boletos</p></div>
+        </footer>
+        <!-- Bootstrap core JS-->
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
+        <!-- Core theme JS-->
+        <script src="js/scripts.js"></script>
+        <script>
+// Consulta los eventos y los boletos disponibles para completar los cuatro recuadros.
+    async function cargarEvento() {
+    try {
+        const respuesta = await fetch("http://localhost:3000/eventos");
+
+        if (!respuesta.ok) {
+            throw new Error("Error al consultar los eventos");
+        }
+
+        const eventos = await respuesta.json();
+
+        for (const idEvento of [1, 2, 3, 4]) {
+            const evento = eventos.find(
+                item => Number(item.Id_Evento) === idEvento
+            );
+
+            // El primer recuadro no tiene número en sus identificadores.
+            const sufijo = idEvento === 1 ? "" : `-${idEvento}`;
+
+            if (!evento) {
+                document.getElementById(`nombre-evento${sufijo}`)
+                    .textContent = "Evento no encontrado";
+                continue;
+            }
+
+            document.getElementById(`nombre-evento${sufijo}`)
+                .textContent = evento.Nombre;
+
+            document.getElementById(`fecha-evento${sufijo}`)
+                .textContent = "Fecha: " + evento.Fecha;
+
+            document.getElementById(`hora-evento${sufijo}`)
+                .textContent = "Hora: " + evento.Hora;
+
+            document.getElementById(`recinto-evento${sufijo}`)
+                .textContent = "Recinto: " + evento.Recinto;
+
+            document.getElementById(`seleccionar-boletos${sufijo}`)
+                .dataset.idEvento = evento.Id_Evento;
+
+            try {
+                const respuestaBoletos = await fetch(
+                    `http://localhost:3000/eventos/${idEvento}/boletos`
+                );
+
+                if (!respuestaBoletos.ok) {
+                    throw new Error("Error al consultar los boletos");
+                }
+
+                const datos = await respuestaBoletos.json();
+
+                document.getElementById(`precio-evento${sufijo}`)
+                    .textContent = datos.Boletos.length > 0
+                        ? "$" + Number(datos.Boletos[0].Precio).toFixed(2)
+                        : "Sin boletos disponibles";
+            } catch (error) {
+                document.getElementById(`precio-evento${sufijo}`)
+                    .textContent = "Precio no disponible";
+
+                console.error(
+                    `Error al consultar boletos del evento ${idEvento}:`,
+                    error
+                );
+            }
+        }
+    } catch (error) {
+        console.error("No se pudieron cargar los eventos:", error);
+    }
+}
+
+cargarEvento();
+</script>
+<script>
+    // Se conserva en memoria mientras esta página permanezca abierta.
+// El token solo se conserva en memoria mientras la página permanezca abierta.
+    let tokenSesion = null;
+// Guarda la reserva actual para enviarla posteriormente a la compra simulada.
+    let reservaActual = null;
+// Guarda el evento que se muestra actualmente en la ventana de boletos.
+    let eventoActual = null;
+
+// Envía las credenciales al backend y guarda el token si el inicio de sesión es correcto.
+    document.getElementById("form-login").addEventListener(
+        "submit",
+        async (evento) => {
+            evento.preventDefault();
+
+            const formulario = evento.currentTarget;
+            const boton = formulario.querySelector('button[type="submit"]');
+            const mensaje = document.getElementById("mensaje-login");
+            const campoContrasena =
+                document.getElementById("contrasena-login");
+
+            boton.disabled = true;
+            mensaje.textContent = "Iniciando sesión…";
+
+            try {
+                const respuesta = await fetch(
+                    "http://localhost:3000/login",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            email: document
+                                .getElementById("email-login").value.trim(),
+                            contraseña: campoContrasena.value
+                        })
+                    }
+                );
+
+                const datos = await respuesta.json();
+
+                if (!respuesta.ok) {
+                    mensaje.textContent =
+                        datos.mensaje || "No se pudo iniciar sesión";
+                    return;
+                }
+
+                if (typeof datos.token !== "string" || !datos.token) {
+                    throw new Error("El servidor no devolvió un token");
+                }
+
+                tokenSesion = datos.token;
+                registrarVista("CATALOGO");
+                campoContrasena.value = "";
+                mensaje.textContent =
+                    "Inicio de sesión correcto. Bienvenido, " + datos.Nombre;
+            } catch (error) {
+                mensaje.textContent =
+                    "No se pudo conectar o procesar la respuesta del servidor.";
+                console.error("Error de inicio de sesión:", error);
+            } finally {
+                boton.disabled = false;
+            }
+        }
+    );
+</script>
+<script>
+// Obtiene y muestra los boletos disponibles del concierto seleccionado.
+    async function abrirBoletos(evento) {
+            evento.preventDefault();
+
+            if (!tokenSesion) {
+                bootstrap.Modal.getOrCreateInstance(
+                    document.getElementById("modal-login")
+                ).show();
+                return;
+            }
+
+            const idEvento = evento.currentTarget.dataset.idEvento;
+
+            if (!idEvento) {
+                alert("Espera a que termine de cargar el concierto.");
+                return;
+            }
+
+        // Identifica el evento cuya ventana de boletos se está abriendo.
+            eventoActual = Number(idEvento);
+
+        // Solo permite confirmar si la reserva pertenece a este evento.
+            document.getElementById("confirmar-compra").disabled =
+            !reservaActual || reservaActual.Id_Evento !== eventoActual;
+
+            const selector = document.getElementById("boleto-elegido");
+            const mensaje = document.getElementById("mensaje-boletos");
+
+            selector.replaceChildren();
+            selector.disabled = true;
+            mensaje.textContent = "Consultando boletos…";
+
+            bootstrap.Modal.getOrCreateInstance(
+                document.getElementById("modal-boletos")
+            ).show();
+
+            try {
+                const respuesta = await fetch(
+                    `http://localhost:3000/eventos/${idEvento}/boletos`
+                );
+
+                if (!respuesta.ok) {
+                    throw new Error("Error HTTP: " + respuesta.status);
+                }
+
+                const datos = await respuesta.json();
+
+                for (const boleto of datos.Boletos) {
+                    const opcion = document.createElement("option");
+                    opcion.value = boleto.Id_Boleto;
+                    opcion.textContent = "Boleto " + boleto.Numero_Boleto +
+                    " — " + boleto.Tipo +
+                    " — $" + Number(boleto.Precio).toFixed(2);
+
+                    selector.append(opcion);
+                }
+
+                selector.disabled = datos.Boletos.length === 0;
+                if (reservaActual && reservaActual.Id_Evento === eventoActual) {
+                mensaje.textContent =
+                "Tienes reservado: " + reservaActual.Descripcion +
+                ". Puedes confirmar su compra.";
+                } else {
+                    mensaje.textContent = datos.Boletos.length > 0
+                    ? "Selecciona el boleto que deseas reservar."
+                    : "No hay boletos disponibles.";
+                }
+            } catch (error) {
+                    mensaje.textContent =
+                        "No se pudieron consultar los boletos.";
+                    console.error(error);
+                }
+        }
+        [
+    "seleccionar-boletos",
+    "seleccionar-boletos-2",
+    "seleccionar-boletos-3",
+    "seleccionar-boletos-4"
+].forEach(idBoton => {
+    document.getElementById(idBoton)
+        .addEventListener("click", abrirBoletos);
+});
+</script>
+<script>
+// Envía la solicitud de reserva y muestra el resultado o un reto si es necesario.
+    document.getElementById("reservar-boleto")
+        .addEventListener("click", async (evento) => {
+            const boton = evento.currentTarget;
+            const selector = document.getElementById("boleto-elegido");
+            const mensaje = document.getElementById("mensaje-boletos");
+
+            if (!tokenSesion) {
+                mensaje.textContent = "Debes iniciar sesión.";
+                return;
+            }
+
+            if (selector.disabled || !selector.value) {
+                mensaje.textContent = "Selecciona un boleto disponible.";
+                return;
+            }
+
+            const idBoleto = Number(selector.value);
+            // Conserva la descripción visible del boleto que se va a reservar.
+                const descripcionBoleto = selector.selectedOptions[0].textContent;
+            // Guarda el evento al que pertenece el boleto seleccionado.
+                const idEventoReserva = eventoActual;
+
+            boton.disabled = true;
+            selector.disabled = true;
+            mensaje.textContent = "Reservando boleto…";
+
+            try {
+                const respuesta = await fetch(
+                    "http://localhost:3000/reservas",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + tokenSesion
+                        },
+                        body: JSON.stringify({
+                            Id_Boleto: idBoleto
+                        })
+                    }
+                );
+
+                const datos = await respuesta.json();
+                if (
+                    respuesta.status === 403 &&
+                    datos.codigo === "RETO_REQUERIDO"
+                ) {
+                    mensaje.textContent = datos.mensaje;
+                    await mostrarReto(datos.Id_Reto);
+                    return;
+                }
+                                if (respuesta.ok) {
+                                    reservaActual = {
+                    Id_Reserva: datos.Id_Reserva,
+                    Id_Boleto: datos.Id_Boleto,
+                    Id_Evento: idEventoReserva,
+                    Descripcion: descripcionBoleto
+                    
+                };
+
+                // Solo habilita la compra si seguimos viendo ese mismo evento.
+                document.getElementById("confirmar-compra").disabled =
+                    reservaActual.Id_Evento !== eventoActual;
+                }
+
+                if (respuesta.status === 401) {
+                    tokenSesion = null;
+                }
+
+                mensaje.textContent = respuesta.ok
+                ? "Tienes reservado: " + reservaActual.Descripcion + ". Puedes confirmar su compra."
+                : (datos.mensaje || "No se pudo realizar la reserva.");
+
+                // Retira de la lista el boleto reservado o ya ocupado.
+                if (respuesta.ok || respuesta.status === 409) {
+                    const opcion = Array.from(selector.options).find(
+                        opcion => Number(opcion.value) === idBoleto
+                    );
+
+                    if (opcion) {
+                        opcion.remove();
+                    }
+                }
+            } catch (error) {
+                mensaje.textContent =
+                    "No se pudo comprobar la reserva. Cierra y vuelve a abrir la selección para actualizar la disponibilidad.";
+                console.error(error);
+            } finally {
+                selector.disabled = selector.options.length === 0;
+                boton.disabled = false;
+            }
+        });
+</script>
+<script>
+// Solicita la compra simulada usando la reserva que está guardada en la página.
+    document.getElementById("confirmar-compra")
+        .addEventListener("click", async (evento) => {
+            const boton = evento.currentTarget;
+            const mensaje = document.getElementById("mensaje-boletos");
+
+            if (!tokenSesion || !reservaActual) {
+                mensaje.textContent =
+                    "Debes iniciar sesión y reservar un boleto.";
+                return;
+            }
+
+            if (reservaActual.Id_Evento !== eventoActual) {
+                mensaje.textContent =
+                    "La reserva pertenece a otro concierto. Abre ese concierto para confirmar la compra.";
+                boton.disabled = true;
+                return;
+            }
+
+            const idReserva = reservaActual.Id_Reserva;
+            const botonReserva = document.getElementById("reservar-boleto");
+
+            boton.disabled = true;
+            botonReserva.disabled = true;
+            mensaje.textContent = "Confirmando compra simulada…";
+
+            try {
+                const respuesta = await fetch(
+                    "http://localhost:3000/compras",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + tokenSesion
+                        },
+                        body: JSON.stringify({
+                            Id_Reserva: idReserva
+                        })
+                    }
+                );
+
+                const datos = await respuesta.json();
+
+                if (
+    respuesta.status === 403 &&
+    datos.codigo === "RETO_REQUERIDO"
+) {
+    mensaje.textContent = datos.mensaje;
+    await mostrarReto(datos.Id_Reto);
+    return;
+}
+
+                mensaje.textContent = datos.mensaje ||
+                    "No se pudo confirmar la compra.";
+
+                if (respuesta.ok) {
+                    mensaje.textContent =
+                        "Compra simulada confirmada. Boleto: " +
+                        datos.Id_Boleto +
+                        ". Número de compra: " + datos.Id_Compra;
+
+                    reservaActual = null;
+                } else if (respuesta.status === 401) {
+                    tokenSesion = null;
+                    reservaActual = null;
+                } else if (
+                    respuesta.status === 404 ||
+                    respuesta.status === 409
+                ) {
+                    reservaActual = null;
+                }
+            } catch (error) {
+                mensaje.textContent =
+                    "No se pudo comprobar el resultado. Revisa la compra antes de volver a intentarlo.";
+                console.error("Error al confirmar compra:", error);
+            } finally {
+                boton.disabled =
+                !tokenSesion || 
+                !reservaActual || 
+                reservaActual.Id_Evento !== eventoActual;
+                botonReserva.disabled = false;
+            }
+        });
+</script>
+<script>
+    // Conserva el orden de envío de los avisos.
+    let colaNavegacion = Promise.resolve();
+
+// Notifica al backend qué vista se muestra para analizar la navegación por sesión.
+    function registrarVista(vista) {
+        const token = tokenSesion;
+        if (!token) return;
+
+        colaNavegacion = colaNavegacion.then(async () => {
+            try {
+                const respuesta = await fetch(
+                    "http://localhost:3000/navegacion",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token
+                        },
+                        body: JSON.stringify({ Vista: vista })
+                    }
+                );
+
+                const datos = await respuesta.json();
+
+                console.log(
+                    "Navegación:",
+                    respuesta.status,
+                    datos
+                );
+            } catch (error) {
+                console.error("Error al enviar navegación:", error);
+            }
+        });
+    }
+
+    const modalBoletos = document.getElementById("modal-boletos");
+
+    modalBoletos.addEventListener("shown.bs.modal", () => {
+        registrarVista("BOLETOS");
+    });
+
+    modalBoletos.addEventListener("hidden.bs.modal", () => {
+        registrarVista("CATALOGO");
+    });
+</script>
+
+<script>
+// Guarda el identificador del reto mostrado y evita cargar varios retos a la vez.
+    let retoActual = null;
+    let cargandoReto = false;
+
+// Consulta el reto de validación y crea sus opciones en la ventana.
+    async function mostrarReto(idReto) {
+        if (cargandoReto) return;
+
+        const elementoReto = document.getElementById("modal-reto");
+        const situacion = document.getElementById("situacion-reto");
+        const pregunta = document.getElementById("pregunta-reto");
+        const lista = document.getElementById("lista-opciones-reto");
+        const intentos = document.getElementById("intentos-reto");
+        const mensaje = document.getElementById("mensaje-reto");
+        const boton = document.getElementById("responder-reto");
+
+        cargandoReto = true;
+        retoActual = null;
+
+        situacion.textContent = "";
+        pregunta.textContent = "";
+        lista.replaceChildren();
+        document.getElementById("opciones-reto").disabled = false;
+        intentos.textContent = "";
+        mensaje.textContent = "Cargando verificación…";
+        boton.disabled = true;
+
+        // Primero cierra boletos para no superponer las ventanas.
+        const elementoBoletos =
+            document.getElementById("modal-boletos");
+
+        if (elementoBoletos.classList.contains("show")) {
+            await new Promise(resolve => {
+                elementoBoletos.addEventListener(
+                    "hidden.bs.modal",
+                    resolve,
+                    { once: true }
+                );
+
+                bootstrap.Modal.getOrCreateInstance(
+                    elementoBoletos
+                ).hide();
+            });
+        }
+
+        bootstrap.Modal.getOrCreateInstance(elementoReto).show();
+
+        const token = tokenSesion;
+
+        try {
+            if (!token) {
+                mensaje.textContent = "Debes iniciar sesión nuevamente.";
+                return;
+            }
+
+            const respuesta = await fetch(
+                `http://localhost:3000/retos/${idReto}`,
+                {
+                    headers: {
+                        "Authorization": "Bearer " + token
+                    },
+                    cache: "no-store"
+                }
+            );
+
+            const datos = await respuesta.json();
+
+            // Descarta una respuesta de una sesión anterior.
+            if (tokenSesion !== token) return;
+
+            if (!respuesta.ok) {
+                mensaje.textContent = datos.mensaje ||
+                    "No se pudo consultar el reto.";
+
+                if (respuesta.status === 401) {
+                    tokenSesion = null;
+                    reservaActual = null;
+                    document.getElementById(
+                        "confirmar-compra"
+                    ).disabled = true;
+                }
+
+                return;
+            }
+
+            if (
+                !datos.datos ||
+                !Array.isArray(datos.datos.opciones) ||
+                datos.datos.opciones.length === 0
+            ) {
+                throw new Error("El reto no contiene opciones");
+            }
+
+            retoActual = datos.Id_Reto;
+
+            situacion.textContent = datos.datos.situacion;
+            pregunta.textContent = datos.datos.pregunta;
+
+            intentos.textContent =
+                "Intentos disponibles: " + datos.Intentos_Restantes;
+
+            for (const opcion of datos.datos.opciones) {
+                const etiqueta = document.createElement("label");
+                etiqueta.className =
+                    "border rounded p-3 d-flex align-items-center gap-3";
+
+                const entrada = document.createElement("input");
+                entrada.type = "radio";
+                entrada.name = "opcion-reto";
+                entrada.value = opcion.id;
+                entrada.className = "form-check-input m-0";
+                entrada.required = true;
+
+                const simbolo = document.createElement("span");
+                simbolo.className = "fs-1";
+                simbolo.textContent = opcion.simbolo;
+                simbolo.setAttribute("aria-hidden", "true");
+
+                const nombre = document.createElement("span");
+                nombre.textContent = opcion.nombre;
+
+                entrada.addEventListener("change", () => {
+                    boton.disabled = false;
+                });
+
+                etiqueta.append(entrada, simbolo, nombre);
+                lista.append(etiqueta);
+            }
+
+            mensaje.textContent =
+                "Selecciona una opción y comprueba tu respuesta.";
+
+        } catch (error) {
+            mensaje.textContent =
+                "No se pudo cargar la verificación. Cierra la ventana e intenta la operación nuevamente.";
+
+            console.error("Error al consultar el reto:", error);
+
+        } finally {
+            cargandoReto = false;
+        }
+    }
+
+    // Evita que el formulario recargue la página.
+    // En el siguiente paso conectaremos el envío al servidor.
+// Envía la respuesta del reto y actualiza la página según el resultado.
+    document.getElementById("form-reto").addEventListener(
+    "submit",
+    async (evento) => {
+        evento.preventDefault();
+
+        const formulario = evento.currentTarget;
+        const opciones = document.getElementById("opciones-reto");
+        const boton = document.getElementById("responder-reto");
+        const mensaje = document.getElementById("mensaje-reto");
+        const intentos = document.getElementById("intentos-reto");
+
+        const seleccion = formulario.querySelector(
+            'input[name="opcion-reto"]:checked'
+        );
+
+        if (!tokenSesion || !retoActual || !seleccion) {
+            mensaje.textContent =
+                "Necesitas una sesión activa y seleccionar una opción.";
+            return;
+        }
+
+        const token = tokenSesion;
+        const idReto = retoActual;
+        let permitirReintento = false;
+
+        boton.disabled = true;
+        opciones.disabled = true;
+        mensaje.textContent = "Comprobando respuesta…";
+
+        try {
+            const respuesta = await fetch(
+                `http://localhost:3000/retos/${idReto}/responder`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": "Bearer " + token
+                    },
+                    body: JSON.stringify({
+                        Id_Opcion: seleccion.value
+                    })
+                }
+            );
+
+            const datos = await respuesta.json();
+
+            if (tokenSesion !== token || retoActual !== idReto) {
+                return;
+            }
+
+            mensaje.textContent =
+                datos.mensaje || "No se pudo comprobar la respuesta.";
+
+            if (
+                respuesta.ok &&
+                datos.Resultado === "APROBADO"
+            ) {
+                retoActual = null;
+
+                document.getElementById(
+                    "mensaje-boletos"
+                ).textContent =
+                    "Verificación aprobada. Puedes volver a intentar la reserva o compra.";
+
+                const ventanaReto =
+                    document.getElementById("modal-reto");
+
+                ventanaReto.addEventListener(
+                    "hidden.bs.modal",
+                    () => {
+                        bootstrap.Modal.getOrCreateInstance(
+                            document.getElementById("modal-boletos")
+                        ).show();
+                    },
+                    { once: true }
+                );
+
+                bootstrap.Modal.getOrCreateInstance(
+                    ventanaReto
+                ).hide();
+
+                return;
+            }
+
+            if (datos.codigo === "BLOQUEO_TEMPORAL") {
+                tokenSesion = null;
+                reservaActual = null;
+                retoActual = null;
+
+                document.getElementById(
+                    "confirmar-compra"
+                ).disabled = true;
+
+                intentos.textContent = "Intentos disponibles: 0";
+
+                mensaje.textContent =
+                    "Agotaste los intentos. Tu usuario está bloqueado durante cinco minutos. Después deberás iniciar sesión nuevamente.";
+
+                document.getElementById(
+                    "mensaje-login"
+                ).textContent = mensaje.textContent;
+
+                return;
+            }
+
+            if (respuesta.status === 401) {
+                tokenSesion = null;
+                reservaActual = null;
+                retoActual = null;
+
+                document.getElementById(
+                    "confirmar-compra"
+                ).disabled = true;
+
+                mensaje.textContent =
+                    "La sesión ya no está activa. Cierra esta ventana e inicia sesión nuevamente.";
+
+                return;
+            }
+
+            if (
+                respuesta.status === 422 &&
+                datos.Resultado === "PENDIENTE"
+            ) {
+                intentos.textContent =
+                    "Intentos disponibles: " + datos.Intentos_Restantes;
+
+                seleccion.checked = false;
+                permitirReintento = true;
+                return;
+            }
+
+            // Los retos vencidos o resueltos ya no se pueden responder.
+            retoActual = null;
+
+        } catch (error) {
+            retoActual = null;
+
+            mensaje.textContent =
+                "No se pudo confirmar el resultado. Cierra esta ventana e intenta la operación nuevamente para consultar el estado del reto.";
+
+            console.error("Error al responder el reto:", error);
+
+        } finally {
+            if (permitirReintento && tokenSesion === token) {
+                opciones.disabled = false;
+            }
+
+            // Se habilita cuando el usuario selecciona otra opción.
+            boton.disabled = true;
+        }
+    }
+);
+</script>
+
+<script>
+    // Envía los datos del formulario para crear una cuenta.
+    document.getElementById("form-registro").addEventListener(
+        "submit",
+        async (evento) => {
+            evento.preventDefault();
+
+            const formulario = evento.currentTarget;
+            const boton = formulario.querySelector('button[type="submit"]');
+            const mensaje = document.getElementById("mensaje-registro");
+
+            const nombre = document.getElementById("nombre-registro").value.trim();
+            const email = document.getElementById("email-registro").value.trim();
+            const contraseña = document.getElementById("contrasena-registro").value;
+
+            boton.disabled = true;
+            mensaje.textContent = "Creando cuenta...";
+
+            try {
+                const respuesta = await fetch(
+                    "http://localhost:3000/usuarios",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            nombre,
+                            email,
+                            contraseña
+                        })
+                    }
+                );
+
+                const datos = await respuesta.json();
+
+                if (respuesta.ok) {
+                    formulario.reset();
+                    mensaje.textContent =
+                        "Cuenta creada correctamente. Ya puedes iniciar sesión.";
+                } else {
+                    mensaje.textContent =
+                        datos.mensaje || "No se pudo crear la cuenta.";
+                }
+            } catch (error) {
+                mensaje.textContent =
+                    "No se pudo conectar con el servidor.";
+                console.error("Error al crear cuenta:", error);
+            } finally {
+                boton.disabled = false;
+            }
+        }
+    );
+</script>
+
+    </body>
+</html>
