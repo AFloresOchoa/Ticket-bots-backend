@@ -1,6 +1,6 @@
 // Dependencias: criptografía para tokens, bcrypt para contraseñas, Express y conexión MySQL.
 const crypto = require('node:crypto');
-const bcrypt = require('bcrypt');  
+const bcrypt = require('bcrypt');
 const express = require('express');
 const db = require('./db');
 
@@ -10,24 +10,98 @@ const PORT = 3000;
 // Interpreta el cuerpo JSON de las solicitudes antes de llegar a las rutas.
 app.use(express.json());
 
-// ==========================================
-// ESTRUCTURAS EN MEMORIA PARA DETECCIÓN RÁPIDA
-// ==========================================
-// Almacena las marcas de tiempo de las últimas solicitudes por sesión para detectar ráfagas e intervalos idénticos
+// Validaciones y respuestas comunes
 
+// Las rutas que leen JSON requieren un número entero positivo. Enviar "7" como texto no pasa esta validación.
+function esEnteroPositivo(valor) {
+    return Number.isSafeInteger(valor) && valor > 0;
+}
+
+// El formato Bearer permite separar el token del encabezado Authorization antes de buscar la sesión.
+function leerTokenBearer(req) {
+    const coincidencia = /^Bearer ([a-f0-9]{64})$/i.exec(req.get('Authorization') || '');
+    return coincidencia ? coincidencia[1] : null;
+}
+
+// Se compara el resumen del token con el valor guardado en MySQL. El cliente recibe el token original en el login.
+function calcularHashToken(token) {
+    return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+// OPTIONS responde a la comprobación del navegador antes de enviar una solicitud entre orígenes.
+function responderPreflight(metodos, encabezados) {
+    return (req, res) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', metodos);
+        res.setHeader('Access-Control-Allow-Headers', encabezados);
+        res.sendStatus(204);
+    };
+}
+
+// Puntuación y registro de comportamiento
+
+function obtenerNivelRiesgo(puntuacion) {
+    if (puntuacion >= 100) return 'ALTO';
+    if (puntuacion >= 50) return 'MEDIO';
+    return 'BAJO';
+}
+
+// El puntaje se calcula con la suma de los aportes guardados para este Id_Sesion.
+async function obtenerPuntaje(conexion, idSesion) {
+    const [filas] = await conexion.execute(
+        `SELECT COALESCE(SUM(Puntuacion), 0) AS Total
+         FROM analisis_comportamiento
+         WHERE Id_Sesion = ?`,
+        [idSesion]
+    );
+    return Number(filas[0].Total);
+}
+
+// Cada patrón conserva su transacción y decide cómo manejar un fallo.
+async function guardarAnalisis(conexion, {
+    idSesion, inicio, fin, total, patron, frecuencia, puntos, acumulada
+}) {
+    await conexion.execute(
+        `INSERT INTO analisis_comportamiento (
+            Id_Sesion, Inicio_Ventana, Fin_Ventana, Total_Solicitudes,
+            Patron_Detectado, Nivel_Sospecha, Frecuencia_Acciones,
+            Puntuacion, Puntuacion_Acumulada
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+            idSesion, inicio, fin, total, patron,
+            obtenerNivelRiesgo(acumulada), frecuencia, puntos, acumulada
+        ]
+    );
+}
+
+// Una sesión con un reto aprobado puede continuar sin acumular nuevos puntos.
+// La relación reto → mitigacion → analisis_comportamiento permite localizar los retos de la sesión.
+async function sesionTieneRetoAprobado(conexion, idSesion) {
+    const [retos] = await conexion.execute(
+        `SELECT r.Id_Reto
+         FROM reto r
+         JOIN mitigacion m ON m.Id_Mitigacion = r.Id_Mitigacion
+         JOIN analisis_comportamiento a ON a.Id_Analisis = m.Id_Analisis
+         WHERE a.Id_Sesion = ?
+           AND r.Resultado = 'APROBADO'
+         LIMIT 1`,
+        [idSesion]
+    );
+    return retos.length > 0;
+}
+
+// Historiales de detección por sesión
+
+// Estos Map se reinician al cerrar Node.js. Los puntos que ya están en MySQL se conservan.
 const historialSesiones = new Map();
-
 const ultimaRafagaRegistrada = new Map();
-
 const intentosPorBoleto = new Map();
-
 const ultimaRepeticionRegistrada = new Map();
-
 const navegacionPorSesion = new Map();
-
 const ultimoIntervaloRegistrado = new Map();
 
 // Patrón 1: guarda 10 puntos por una ráfaga y evita registros repetidos durante la pausa configurada.
+// El detector identifica la ráfaga y llama aquí para guardar su aporte. La pausa de 2 s limita registros repetidos.
 async function registrarRafaga(idSesion, timestamps) {
     const finVentana = Math.max(...timestamps);
     const inicioVentana = finVentana - 2000;
@@ -53,46 +127,19 @@ async function registrarRafaga(idSesion, timestamps) {
             [idSesion]
         );
 
-        const [filas] = await conexion.execute(
-            `SELECT COALESCE(SUM(Puntuacion), 0) AS Total
-             FROM analisis_comportamiento
-             WHERE Id_Sesion = ?`,
-            [idSesion]
-        );
-
         const puntos = 10;
-        const acumulada = Number(filas[0].Total) + puntos;
+        const acumulada = await obtenerPuntaje(conexion, idSesion) + puntos;
 
-        const nivel = acumulada >= 100
-            ? 'ALTO'
-            : acumulada >= 50
-                ? 'MEDIO'
-                : 'BAJO';
-
-        await conexion.execute(
-            `INSERT INTO analisis_comportamiento (
-                Id_Sesion,
-                Inicio_Ventana,
-                Fin_Ventana,
-                Total_Solicitudes,
-                Patron_Detectado,
-                Nivel_Sospecha,
-                Frecuencia_Acciones,
-                Puntuacion,
-                Puntuacion_Acumulada
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                idSesion,
-                new Date(inicioVentana),
-                new Date(finVentana),
-                timestamps.length,
-                'RAFAGA_SOLICITUDES',
-                nivel,
-                timestamps.length / 2,
-                puntos,
-                acumulada
-            ]
-        );
+        await guardarAnalisis(conexion, {
+            idSesion,
+            inicio: new Date(inicioVentana),
+            fin: new Date(finVentana),
+            total: timestamps.length,
+            patron: 'RAFAGA_SOLICITUDES',
+            frecuencia: timestamps.length / 2,
+            puntos: puntos,
+            acumulada
+        });
 
         await conexion.commit();
 
@@ -115,12 +162,8 @@ async function registrarRafaga(idSesion, timestamps) {
     }
 }
 
-/**
- * Función de registro ligera y no bloqueante para la base de datos.
- * Ya no usa transacciones ni FOR UPDATE para evitar cuellos de botella.
- */
-
 // Patrón 2: registra 15 puntos por intentos repetidos sobre el mismo boleto.
+// La pausa de 10 s se aplica a la combinación de sesión y boleto. Otros boletos tienen su propia marca.
 async function registrarRepeticion(idSesion, idBoleto, tiempos) {
     const clave = `${idSesion}:${idBoleto}`;
     const fin = Math.max(...tiempos);
@@ -143,43 +186,18 @@ async function registrarRepeticion(idSesion, idBoleto, tiempos) {
             [idSesion]
         );
 
-        const [filas] = await conexion.execute(
-            `SELECT COALESCE(SUM(Puntuacion), 0) AS Total
-             FROM analisis_comportamiento
-             WHERE Id_Sesion = ?`,
-            [idSesion]
-        );
-
         const puntos = 15;
-        const acumulada = Number(filas[0].Total) + puntos;
-        const nivel = acumulada >= 100
-            ? 'ALTO'
-            : acumulada >= 50 ? 'MEDIO' : 'BAJO';
-
-        await conexion.execute(
-            `INSERT INTO analisis_comportamiento (
-                Id_Sesion,
-                Inicio_Ventana,
-                Fin_Ventana,
-                Total_Solicitudes,
-                Patron_Detectado,
-                Nivel_Sospecha,
-                Frecuencia_Acciones,
-                Puntuacion,
-                Puntuacion_Acumulada
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                idSesion,
-                new Date(fin - 10000),
-                new Date(fin),
-                tiempos.length,
-                `INTENTOS_REPETIDOS_BOLETO:${idBoleto}`,
-                nivel,
-                tiempos.length / 10,
-                puntos,
-                acumulada
-            ]
-        );
+        const acumulada = await obtenerPuntaje(conexion, idSesion) + puntos;
+        await guardarAnalisis(conexion, {
+            idSesion,
+            inicio: new Date(fin - 10000),
+            fin: new Date(fin),
+            total: tiempos.length,
+            patron: `INTENTOS_REPETIDOS_BOLETO:${idBoleto}`,
+            frecuencia: tiempos.length / 10,
+            puntos: puntos,
+            acumulada
+        });
 
         await conexion.commit();
 
@@ -201,6 +219,7 @@ async function registrarRepeticion(idSesion, idBoleto, tiempos) {
 }
 
 // Patrón 4: registra 20 puntos cuando los intervalos entre solicitudes son casi iguales.
+// La comprobación estadística ya se hizo en el detector. Aquí se registra el aporte con una pausa de 10 s.
 async function registrarIntervalos(idSesion, tiempos) {
     const inicio = tiempos[0];
     const fin = tiempos[tiempos.length - 1];
@@ -224,42 +243,22 @@ async function registrarIntervalos(idSesion, tiempos) {
             [idSesion]
         );
 
-        const [filas] = await conexion.execute(
-            `SELECT COALESCE(SUM(Puntuacion), 0) AS Total
-             FROM analisis_comportamiento
-             WHERE Id_Sesion = ?`,
-            [idSesion]
-        );
-
-        const acumulada = Number(filas[0].Total) + 20;
-
-        const nivel = acumulada >= 100
-            ? 'ALTO'
-            : acumulada >= 50 ? 'MEDIO' : 'BAJO';
+        const acumulada = await obtenerPuntaje(conexion, idSesion) + 20;
 
         // Intervalos observados por segundo.
         const frecuencia =
             (tiempos.length - 1) / ((fin - inicio) / 1000);
 
-        await conexion.execute(
-            `INSERT INTO analisis_comportamiento (
-                Id_Sesion, Inicio_Ventana, Fin_Ventana,
-                Total_Solicitudes, Patron_Detectado,
-                Nivel_Sospecha, Frecuencia_Acciones,
-                Puntuacion, Puntuacion_Acumulada
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                idSesion,
-                new Date(inicio),
-                new Date(fin),
-                tiempos.length,
-                'INTERVALOS_CASI_IDENTICOS',
-                nivel,
-                frecuencia,
-                20,
-                acumulada
-            ]
-        );
+        await guardarAnalisis(conexion, {
+            idSesion,
+            inicio: new Date(inicio),
+            fin: new Date(fin),
+            total: tiempos.length,
+            patron: 'INTERVALOS_CASI_IDENTICOS',
+            frecuencia: frecuencia,
+            puntos: 20,
+            acumulada
+        });
 
         await conexion.commit();
 
@@ -319,6 +318,7 @@ async function detectarAcaparamiento(idSesion) {
             }
         }
 
+        // Se cuentan reservas cuyo vencimiento ya llegó, sin compra confirmada, dentro de la ventana evaluada.
         const [reservas] = await conexion.execute(
             `SELECT
                 COUNT(*) AS Total,
@@ -340,53 +340,29 @@ async function detectarAcaparamiento(idSesion) {
         const total = Number(reservas[0].Total);
         const distintos = Number(reservas[0].Boletos);
 
+        // Se deben cumplir ambos mínimos: seis reservas vencidas y tres boletos distintos.
         if (total < 6 || distintos < 3) {
             await conexion.rollback();
             return false;
         }
 
-        const [puntuaciones] = await conexion.execute(
-            `SELECT COALESCE(SUM(Puntuacion), 0) AS Total
-             FROM analisis_comportamiento
-             WHERE Id_Sesion = ?`,
-            [idSesion]
-        );
-
-        const acumulada = Number(puntuaciones[0].Total) + 25;
-
-        const nivel = acumulada >= 100
-            ? 'ALTO'
-            : acumulada >= 50 ? 'MEDIO' : 'BAJO';
+        const acumulada = await obtenerPuntaje(conexion, idSesion) + 25;
 
         const segundos = Math.max(
             (fin.getTime() - inicio.getTime()) / 1000,
             0.001
         );
 
-        await conexion.execute(
-            `INSERT INTO analisis_comportamiento (
-                Id_Sesion,
-                Inicio_Ventana,
-                Fin_Ventana,
-                Total_Solicitudes,
-                Patron_Detectado,
-                Nivel_Sospecha,
-                Frecuencia_Acciones,
-                Puntuacion,
-                Puntuacion_Acumulada
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                idSesion,
-                inicio,
-                fin,
-                total,
-                'ACAPARAMIENTO_RESERVAS',
-                nivel,
-                total / segundos,
-                25,
-                acumulada
-            ]
-        );
+        await guardarAnalisis(conexion, {
+            idSesion,
+            inicio: inicio,
+            fin: fin,
+            total: total,
+            patron: 'ACAPARAMIENTO_RESERVAS',
+            frecuencia: total / segundos,
+            puntos: 25,
+            acumulada
+        });
 
         await conexion.commit();
         return true;
@@ -407,6 +383,7 @@ async function detectarAcaparamiento(idSesion) {
 const comprasInvalidasPorSesion = new Map();
 
 // Patrón 6: acumula intentos de compra inválidos y registra 20 puntos al alcanzar el umbral.
+// Esta función recibe intentos que llegaron al manejador de compra y resultaron tener una reserva inválida.
 async function registrarCompraInvalida(idSesion) {
     let conexion;
 
@@ -420,23 +397,10 @@ async function registrarCompraInvalida(idSesion) {
             [idSesion]
         );
 
-        const [aprobados] = await conexion.execute(
-    `SELECT r.Id_Reto
-     FROM reto r
-     JOIN mitigacion m
-       ON m.Id_Mitigacion = r.Id_Mitigacion
-     JOIN analisis_comportamiento a
-       ON a.Id_Analisis = m.Id_Analisis
-     WHERE a.Id_Sesion = ?
-       AND r.Resultado = 'APROBADO'
-     LIMIT 1`,
-    [idSesion]
-);
-
-if (aprobados.length > 0) {
-    await conexion.commit();
-    return false;
-}
+        if (await sesionTieneRetoAprobado(conexion, idSesion)) {
+            await conexion.commit();
+            return false;
+        }
 
         const [reloj] = await conexion.execute(
             'SELECT CURRENT_TIMESTAMP(3) AS Ahora'
@@ -452,6 +416,7 @@ if (aprobados.length > 0) {
         tiempos.push(ahora);
         comprasInvalidasPorSesion.set(idSesion, tiempos);
 
+        // El conteo temporal vive en memoria. La última puntuación de este patrón se consulta en MySQL.
         const [anteriores] = await conexion.execute(
             `SELECT Fin_Ventana
              FROM analisis_comportamiento
@@ -469,58 +434,34 @@ if (aprobados.length > 0) {
         const enPausa = ultimoRegistro !== null &&
             ahora - ultimoRegistro < 30000;
 
+        // Se necesitan cuatro intentos en menos de 30 s y que haya terminado la pausa desde el último aporte.
         if (tiempos.length < 4 || enPausa) {
             await conexion.commit();
             return false;
         }
 
-        const [filas] = await conexion.execute(
-            `SELECT COALESCE(SUM(Puntuacion), 0) AS Total
-             FROM analisis_comportamiento
-             WHERE Id_Sesion = ?`,
-            [idSesion]
-        );
+        const acumulada = await obtenerPuntaje(conexion, idSesion) + 20;
 
-        const acumulada = Number(filas[0].Total) + 20;
-
-        const nivel = acumulada >= 100
-            ? 'ALTO'
-            : acumulada >= 50 ? 'MEDIO' : 'BAJO';
-
-        await conexion.execute(
-            `INSERT INTO analisis_comportamiento (
-                Id_Sesion,
-                Inicio_Ventana,
-                Fin_Ventana,
-                Total_Solicitudes,
-                Patron_Detectado,
-                Nivel_Sospecha,
-                Frecuencia_Acciones,
-                Puntuacion,
-                Puntuacion_Acumulada
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                idSesion,
-                new Date(ahora - 30000),
-                fin,
-                tiempos.length,
-                'COMPRA_SIN_RESERVA_VALIDA',
-                nivel,
-                tiempos.length / 30,
-                20,
-                acumulada
-            ]
-        );
+        await guardarAnalisis(conexion, {
+            idSesion,
+            inicio: new Date(ahora - 30000),
+            fin: fin,
+            total: tiempos.length,
+            patron: 'COMPRA_SIN_RESERVA_VALIDA',
+            frecuencia: tiempos.length / 30,
+            puntos: 20,
+            acumulada
+        });
 
         await conexion.commit();
 
         if (acumulada >= 100) {
-    // Libera la conexión antes de activar el bloqueo.
-    conexion.release();
-    conexion = null;
+            // Libera la conexión antes de activar el bloqueo.
+            conexion.release();
+            conexion = null;
 
-    await activarBloqueoTemporal(idSesion);
-    }
+            await activarBloqueoTemporal(idSesion);
+        }
 
         // Los intentos contabilizados no vuelven a sumar.
         comprasInvalidasPorSesion.set(idSesion, []);
@@ -540,6 +481,7 @@ if (aprobados.length > 0) {
 }
 
 // Guarda información de una solicitud para mantener trazabilidad del comportamiento.
+// Esta bitácora registra operaciones. El acumulado de sospecha se obtiene de analisis_comportamiento.
 async function registrarSolicitud({
     idSesion,
     tipoAccion,
@@ -602,6 +544,7 @@ async function registrarSolicitud({
 }
 
 // Ante riesgo alto, bloquea al usuario por cinco minutos y cierra sus sesiones activas.
+// El bloqueo de la cuenta y el cierre de sus sesiones se guardan dentro de la misma transacción.
 async function activarBloqueoTemporal(idSesion) {
     let conexion;
 
@@ -647,6 +590,7 @@ async function activarBloqueoTemporal(idSesion) {
             };
         }
 
+        // FOR UPDATE bloquea temporalmente la fila en MySQL durante la transacción. Bloqueado_Hasta controla el acceso a la cuenta.
         const [estadoSesion] = await conexion.execute(
             `SELECT Estado
              FROM Sesion
@@ -747,23 +691,56 @@ async function activarBloqueoTemporal(idSesion) {
     }
 }
 
-/**
- * Middleware de Detección de Bots en Memoria (Protege la Base de Datos)
- */
-// Middleware de reservas y compras: valida la sesión, evalúa patrones y decide si deja continuar.
-async function detectorBots(req, res, next) {
-    const ahora = Date.now();
-    const autorizacion = req.get('Authorization') || '';
-    const coincidencia = /^Bearer ([a-f0-9]{64})$/i.exec(autorizacion);
-    
-    if (!coincidencia) {
-    return res.status(401).json({
-        mensaje: 'Debes iniciar sesión con un token válido'
-    });
+// Cinco solicitudes consecutivas producen cuatro intervalos en milisegundos.
+// El patrón exige cuatro intervalos válidos y una desviación menor que 15 ms. Una desviación de 15 exactos queda fuera.
+function tieneIntervalosCasiIdenticos(ultimasSolicitudes) {
+    if (ultimasSolicitudes.length !== 5) return false;
+
+    const intervalos = ultimasSolicitudes.slice(1).map(
+        (momento, indice) => momento - ultimasSolicitudes[indice]
+    );
+    const promedio = intervalos.reduce((suma, intervalo) => suma + intervalo, 0)
+        / intervalos.length;
+    const varianza = intervalos.reduce(
+        (suma, intervalo) => suma + (intervalo - promedio) ** 2, 0
+    ) / intervalos.length;
+    const desviacionEstandar = Math.sqrt(varianza);
+
+    return intervalos.every(intervalo => intervalo > 0 && intervalo < 1000)
+        && desviacionEstandar < 15;
 }
 
+// Conserva hasta cuatro intentos del mismo boleto en una ventana de diez segundos.
+// El historial se agrupa por sesión y boleto. Se eliminan intentos de 10 s o más antes de agregar el actual.
+function obtenerIntentosRepetidos(req, idSesion, idBoleto, ahora) {
+    if (req.method !== 'POST' || req.path !== '/reservas') return null;
+    if (!esEnteroPositivo(idBoleto)) return null;
+
+    const clave = `${idSesion}:${idBoleto}`;
+    const intentos = (intentosPorBoleto.get(clave) || [])
+        .filter(momento => ahora - momento < 10000);
+
+    intentos.push(ahora);
+    if (intentos.length > 4) intentos.shift();
+    intentosPorBoleto.set(clave, intentos);
+
+    return intentos.length >= 4 ? intentos : null;
+}
+
+// Evalúa el comportamiento de la sesión antes de procesar la reserva o la compra.
+async function detectorBots(req, res, next) {
+    // La marca de tiempo se toma al entrar al detector, antes de consultar MySQL.
+    const ahora = Date.now();
+    const token = leerTokenBearer(req);
+
+    if (!token) {
+        return res.status(401).json({
+            mensaje: 'Debes iniciar sesión con un token válido'
+        });
+    }
+
     try {
-        const tokenHash = crypto.createHash('sha256').update(coincidencia[1]).digest('hex');
+        const tokenHash = calcularHashToken(token);
         const [sesiones] = await db.execute(
             `SELECT Id_Sesion
             FROM Sesion
@@ -774,183 +751,123 @@ async function detectorBots(req, res, next) {
         );
 
         if (sesiones.length === 0) {
-       return res.status(401).json({
-        mensaje: 'La sesión no es válida o ha vencido'
-        });
+            return res.status(401).json({
+                mensaje: 'La sesión no es válida o ha vencido'
+            });
         }
 
         const idSesion = sesiones[0].Id_Sesion;
-        const [aprobados] = await db.execute(
-    `SELECT r.Id_Reto
-     FROM reto r
-     JOIN mitigacion m
-       ON m.Id_Mitigacion = r.Id_Mitigacion
-     JOIN analisis_comportamiento a
-       ON a.Id_Analisis = m.Id_Analisis
-     WHERE a.Id_Sesion = ?
-       AND r.Resultado = 'APROBADO'
-     LIMIT 1`,
-    [idSesion]
-);
+        // Un reto aprobado permite continuar con las validaciones propias de reserva o compra.
+        if (await sesionTieneRetoAprobado(db, idSesion)) {
+            return next();
+        }
 
-if (aprobados.length > 0) {
-    return next();
-}
-        let repeticionDetectada = false;
+        const idBoleto = req.body?.Id_Boleto;
+        const intentosRepetidos = obtenerIntentosRepetidos(req, idSesion, idBoleto, ahora);
 
-const idBoletoAnalizado = req.body?.Id_Boleto;
-
-if (
-    req.method === 'POST' &&
-    req.path === '/reservas' &&
-    Number.isSafeInteger(idBoletoAnalizado) &&
-    idBoletoAnalizado > 0
-) {
-    const clave = `${idSesion}:${idBoletoAnalizado}`;
-
-    const tiempos = (intentosPorBoleto.get(clave) || [])
-        .filter(t => ahora - t < 10000);
-
-    tiempos.push(ahora);
-
-    // Solo necesitamos los últimos cuatro intentos para esta regla.
-    if (tiempos.length > 4) tiempos.shift();
-
-    intentosPorBoleto.set(clave, tiempos);
-
-    if (tiempos.length >= 4) {
-        repeticionDetectada = true;
-
-        await registrarRepeticion(
-            idSesion,
-            idBoletoAnalizado,
-            tiempos
-        );
-    }
-}
+        if (intentosRepetidos) {
+            await registrarRepeticion(idSesion, idBoleto, intentosRepetidos);
+        }
 
         if (!historialSesiones.has(idSesion)) {
             historialSesiones.set(idSesion, []);
         }
 
-        const timestamps = historialSesiones.get(idSesion);
-        timestamps.push(ahora);
+        const marcasDeTiempo = historialSesiones.get(idSesion);
+        marcasDeTiempo.push(ahora);
 
-        // Mantener solo los últimos 10 timestamps para análisis rápido
-        if (timestamps.length > 10) timestamps.shift();
+        // El historial guarda como máximo las últimas diez solicitudes.
+        if (marcasDeTiempo.length > 10) marcasDeTiempo.shift();
 
-        // Detección de ráfagas: más de 6 peticiones en menos de 2 segundos.
-        // Evaluamos los patrones antes de devolver una respuesta.
-const patronesDetectados = [];
-const acaparamientoDetectado =
-    await detectarAcaparamiento(idSesion);
+        // La lista indica qué patrones se detectaron en esta solicitud. Un patrón puede estar en pausa y no sumar puntos.
+        const patronesDetectados = [];
+        const acaparamientoDetectado = await detectarAcaparamiento(idSesion);
 
-if (acaparamientoDetectado) {
-    patronesDetectados.push('ACAPARAMIENTO_RESERVAS');
-}
+        if (acaparamientoDetectado) {
+            patronesDetectados.push('ACAPARAMIENTO_RESERVAS');
+        }
 
-const peticionesRecientes = timestamps.filter(
-    t => ahora - t >= 0 && ahora - t < 2000
-);
+        // Solo se incluyen marcas de menos de 2 s. La solicitud actual también cuenta, así que la séptima puede activar la ráfaga.
+        const solicitudesRecientes = marcasDeTiempo.filter(
+            t => ahora - t >= 0 && ahora - t < 2000
+        );
 
-if (peticionesRecientes.length > 6) {
-    await registrarRafaga(idSesion, peticionesRecientes);
-    patronesDetectados.push('RAFAGA_SOLICITUDES');
-}
+        if (solicitudesRecientes.length > 6) {
+            await registrarRafaga(idSesion, solicitudesRecientes);
+            patronesDetectados.push('RAFAGA_SOLICITUDES');
+        }
 
-// La repetición ya se analizó y registró más arriba.
-if (repeticionDetectada) {
-    patronesDetectados.push('INTENTOS_REPETIDOS_BOLETO');
-}
+        if (intentosRepetidos) {
+            patronesDetectados.push('INTENTOS_REPETIDOS_BOLETO');
+        }
 
-// Analizamos las últimas 5 solicitudes: 4 intervalos.
-const muestra = timestamps.slice(-5);
+        // Se toman cinco solicitudes para obtener cuatro diferencias entre marcas consecutivas.
+        const ultimasSolicitudes = marcasDeTiempo.slice(-5);
 
-if (muestra.length === 5) {
-    const diferencias = muestra.slice(1).map(
-        (tiempo, indice) => tiempo - muestra[indice]
-    );
+        if (tieneIntervalosCasiIdenticos(ultimasSolicitudes)) {
+            await registrarIntervalos(idSesion, ultimasSolicitudes);
+            patronesDetectados.push('INTERVALOS_CASI_IDENTICOS');
+        }
 
-    const promedio = diferencias.reduce(
-        (total, valor) => total + valor, 0
-    ) / diferencias.length;
+        // El puntaje se consulta después de registrar los patrones detectados.
+        const puntuacionAcumulada = await obtenerPuntaje(db, idSesion);
 
-    const varianza = diferencias.reduce(
-        (total, valor) => total + (valor - promedio) ** 2, 0
-    ) / diferencias.length;
+        // La decisión de mayor riesgo se evalúa primero. El bloqueo aplica desde 100 puntos.
+        if (puntuacionAcumulada >= 100) {
+            const bloqueo = await activarBloqueoTemporal(idSesion);
 
-    const desviacion = Math.sqrt(varianza);
+            res.setHeader('Access-Control-Allow-Origin', '*');
 
-    const intervalosValidos = diferencias.every(
-        intervalo => intervalo > 0 && intervalo < 1000
-    );
+            if (!bloqueo) {
+                return res.status(401).json({
+                    mensaje: 'La sesión ya no está activa. Inicia sesión nuevamente'
+                });
+            }
 
-    if (intervalosValidos && desviacion < 15) {
-        await registrarIntervalos(idSesion, muestra);
-        patronesDetectados.push('INTERVALOS_CASI_IDENTICOS');
-    }
-}
+            return res.status(403).json({
+                codigo: 'BLOQUEO_TEMPORAL',
+                mensaje: 'Usuario bloqueado durante cinco minutos por riesgo alto',
+                Bloqueado_Hasta: bloqueo.Bloqueado_Hasta,
+                Puntuacion_Acumulada: puntuacionAcumulada,
+                Requiere_Nuevo_Login: true
+            });
+        }
 
-const [puntuaciones] = await db.execute(
-    `SELECT COALESCE(SUM(Puntuacion), 0) AS Total
-     FROM analisis_comportamiento
-     WHERE Id_Sesion = ?`,
-    [idSesion]
-);
+        // Al llegar aquí, el acumulado es menor que 100. De 50 a 99 se crea o reutiliza un reto.
+        if (puntuacionAcumulada >= 50) {
+            const idReto = await crearRetoParaSesion(idSesion);
 
-const puntuacionAcumulada = Number(puntuaciones[0].Total);
+            res.setHeader('Access-Control-Allow-Origin', '*');
 
-if (puntuacionAcumulada >= 100) {
-    const bloqueo = await activarBloqueoTemporal(idSesion);
+            return res.status(403).json({
+                codigo: 'RETO_REQUERIDO',
+                mensaje: 'Debes resolver un reto de validación para continuar',
+                Id_Reto: idReto,
+                Puntuacion_Acumulada: puntuacionAcumulada
+            });
+        }
 
-    res.setHeader('Access-Control-Allow-Origin', '*');
+        // Por debajo de 50, detectar un patrón en esta solicitud basta para devolver 429.
+        if (patronesDetectados.length > 0) {
+            return res.status(429).json({
+                mensaje: patronesDetectados.length === 1 &&
+                         patronesDetectados.includes('INTERVALOS_CASI_IDENTICOS')
+                    ? 'Patrón de intervalo casi idéntico'
+                    : 'Se detectaron patrones de comportamiento sospechoso'
+            });
+        }
 
-    if (!bloqueo) {
-        return res.status(401).json({
-            mensaje: 'La sesión ya no está activa. Inicia sesión nuevamente'
-        });
-    }
-
-    return res.status(403).json({
-        codigo: 'BLOQUEO_TEMPORAL',
-        mensaje: 'Usuario bloqueado durante cinco minutos por riesgo alto',
-        Bloqueado_Hasta: bloqueo.Bloqueado_Hasta,
-        Puntuacion_Acumulada: puntuacionAcumulada,
-        Requiere_Nuevo_Login: true
-    });
-}
-
-if (puntuacionAcumulada >= 50) {
-    const idReto = await crearRetoParaSesion(idSesion);
-
-    res.setHeader('Access-Control-Allow-Origin', '*');
-
-    return res.status(403).json({
-        codigo: 'RETO_REQUERIDO',
-        mensaje: 'Debes resolver un reto de validación para continuar',
-        Id_Reto: idReto,
-        Puntuacion_Acumulada: puntuacionAcumulada
-    });
-}
-
-if (patronesDetectados.length > 0) {
-    return res.status(429).json({
-    mensaje: patronesDetectados.length === 1 &&
-             patronesDetectados.includes('INTERVALOS_CASI_IDENTICOS')
-        ? 'Patrón de intervalo casi idéntico'
-        : 'Se detectaron patrones de comportamiento sospechoso'
-    });
-}
+        // next() entrega la solicitud al manejador de reserva o compra para que valide la operación.
         next();
-    } catch (e) {
-    console.error(
-        'Error al validar sesión o analizar solicitudes:',
-        e.code || e.name
-    );
+    } catch (error) {
+        console.error(
+            'Error al validar sesión o analizar solicitudes:',
+            error.code || error.name
+        );
 
-    return res.status(500).json({
-        mensaje: 'No se pudo validar la sesión o analizar la solicitud'
-    });
+        return res.status(500).json({
+            mensaje: 'No se pudo validar la sesión o analizar la solicitud'
+        });
     }
 }
 
@@ -1005,6 +922,7 @@ function generarRetoVisual() {
         [opciones[i], opciones[j]] = [opciones[j], opciones[i]];
     }
 
+    // Los datos que se muestran al cliente y la opción correcta se devuelven por separado a quien crea el reto.
     return {
         datosReto: {
             situacion: elegida.situacion,
@@ -1037,7 +955,7 @@ async function crearRetoParaSesion(idSesion) {
         if (sesiones.length === 0) {
             throw new Error('SESION_NO_VALIDA');
         }
-  
+
         // Cierra los retos vencidos antes de buscar uno pendiente.
     await conexion.execute(
         `UPDATE reto r
@@ -1055,6 +973,7 @@ async function crearRetoParaSesion(idSesion) {
         [idSesion]
     );
         // Evita crear varios retos pendientes para la misma sesión.
+        // Reutilizar el reto pendiente evita generar otro cada vez que la sesión intenta continuar.
         const [pendientes] = await conexion.execute(
             `SELECT r.Id_Reto
              FROM reto r
@@ -1074,6 +993,7 @@ async function crearRetoParaSesion(idSesion) {
             return pendientes[0].Id_Reto;
         }
 
+        // El análisis más reciente permite vincular la mitigación con la actividad de la sesión.
         const [analisis] = await conexion.execute(
             `SELECT Id_Analisis
              FROM analisis_comportamiento
@@ -1132,13 +1052,14 @@ async function crearRetoParaSesion(idSesion) {
     }
 }
 
-// Devuelve el catálogo de eventos para mostrarlo en la página y consultarlo desde Postman.
+// Catálogo de eventos y boletos
+
 app.get('/eventos', async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
-    try {        
+    try {
         const [eventos] = await db.execute(`
-            SELECT Id_Evento, Nombre, DATE_FORMAT(Fecha, '%Y-%m-%d') AS Fecha, 
-                   TIME_FORMAT(Hora, '%H:%i:%s') AS Hora, Recinto, Capacidad 
+            SELECT Id_Evento, Nombre, DATE_FORMAT(Fecha, '%Y-%m-%d') AS Fecha,
+                   TIME_FORMAT(Hora, '%H:%i:%s') AS Hora, Recinto, Capacidad
             FROM Evento ORDER BY Id_Evento
         `);
         res.json(eventos);
@@ -1149,11 +1070,12 @@ app.get('/eventos', async (req, res) => {
 });
 
 // Consulta los boletos disponibles del evento indicado en la dirección.
+// El catálogo de boletos excluye compras confirmadas y reservas activas que siguen vigentes.
 app.get('/eventos/:id/boletos', async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     const idEvento = Number(req.params.id);
 
-    if (!Number.isSafeInteger(idEvento) || idEvento <= 0) {
+    if (!esEnteroPositivo(idEvento)) {
         return res.status(400).json({ mensaje: 'El identificador del evento debe ser un entero positivo' });
     }
 
@@ -1180,15 +1102,12 @@ app.get('/eventos/:id/boletos', async (req, res) => {
     }
 });
 
-// Permite la comprobación previa del navegador para crear usuarios.
-app.options('/usuarios', (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    res.sendStatus(204);
-});
+// Registro e inicio de sesión
+
+app.options('/usuarios', responderPreflight('POST, OPTIONS', 'Content-Type'));
 
 // Registra un usuario y protege su contraseña antes de guardarla.
+// El registro valida los datos de entrada y guarda un hash de la contraseña con bcrypt.
 app.post('/usuarios', async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     const { nombre, email, contraseña } = req.body || {};
@@ -1229,15 +1148,10 @@ app.post('/usuarios', async (req, res) => {
     }
 });
 
-// Responde la comprobación previa del navegador para el inicio de sesión (CORS).
-app.options('/login', (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    res.sendStatus(204);
-});
+app.options('/login', responderPreflight('POST, OPTIONS', 'Content-Type'));
 
 // Valida credenciales y bloqueo; si procede, crea una sesión y devuelve un token.
+// El login comprueba la contraseña y el bloqueo de la cuenta antes de crear una sesión.
 app.post('/login', async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
 
@@ -1335,21 +1249,21 @@ app.post('/login', async (req, res) => {
         }
 
         // Finaliza los registros de bloqueo cuyo tiempo ya terminó.
-await conexion.execute(
-    `UPDATE mitigacion m
-     JOIN analisis_comportamiento a
-       ON a.Id_Analisis = m.Id_Analisis
-     JOIN Sesion s
-       ON s.Id_Sesion = a.Id_Sesion
-     SET m.Estado = 'FINALIZADA',
-         m.Resultado =
-             'Bloqueo cumplido. Se permite un nuevo inicio de sesión'
-     WHERE s.Id_Usuario = ?
-       AND m.Tipo_Mitigacion = 'BLOQUEO_TEMPORAL'
-       AND m.Estado = 'ACTIVA'
-       AND m.Fecha_Fin <= CURRENT_TIMESTAMP(3)`,
-    [usuario.Id_Usuario]
-);
+        await conexion.execute(
+            `UPDATE mitigacion m
+             JOIN analisis_comportamiento a
+               ON a.Id_Analisis = m.Id_Analisis
+             JOIN Sesion s
+               ON s.Id_Sesion = a.Id_Sesion
+             SET m.Estado = 'FINALIZADA',
+                 m.Resultado =
+                     'Bloqueo cumplido. Se permite un nuevo inicio de sesión'
+             WHERE s.Id_Usuario = ?
+               AND m.Tipo_Mitigacion = 'BLOQUEO_TEMPORAL'
+               AND m.Estado = 'ACTIVA'
+               AND m.Fecha_Fin <= CURRENT_TIMESTAMP(3)`,
+            [usuario.Id_Usuario]
+        );
 
         // Un bloqueo vencido ya no impide crear una sesión nueva.
         await conexion.execute(
@@ -1360,11 +1274,10 @@ await conexion.execute(
             [usuario.Id_Usuario]
         );
 
+        // Los 32 bytes aleatorios producen un token hexadecimal de 64 caracteres. La sesión se crea con vigencia de una hora.
         const token = crypto.randomBytes(32).toString('hex');
 
-        const tokenHash = crypto.createHash('sha256')
-            .update(token)
-            .digest('hex');
+        const tokenHash = calcularHashToken(token);
 
         const [resultado] = await conexion.execute(
             `INSERT INTO Sesion (
@@ -1412,32 +1325,28 @@ await conexion.execute(
     }
 });
 
-// Autoriza la comprobación previa del navegador para la ruta de reservas.
-app.options('/reservas', (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.sendStatus(204);
-});
+// Reservas y compras simuladas
+
+app.options('/reservas', responderPreflight('POST, OPTIONS', 'Content-Type, Authorization'));
 
 // Tras el análisis de comportamiento, valida disponibilidad y crea una reserva temporal.
+// Si el detector llama a next(), comienza la transacción que comprueba disponibilidad y crea la reserva.
 app.post('/reservas', detectorBots, async (req, res) => {
     const fechaSolicitud = new Date();
     res.setHeader('Access-Control-Allow-Origin', '*');
 
-    const autorizacion = req.get('Authorization') || '';
-    const coincidencia = /^Bearer ([a-f0-9]{64})$/i.exec(autorizacion);
+    const token = leerTokenBearer(req);
 
-    if (!coincidencia) {
+    if (!token) {
         return res.status(401).json({ mensaje: 'Debes iniciar sesión' });
     }
 
     const idBoleto = req.body?.Id_Boleto;
-    if (!Number.isSafeInteger(idBoleto) || idBoleto <= 0) {
+    if (!esEnteroPositivo(idBoleto)) {
         return res.status(400).json({ mensaje: 'Id_Boleto debe ser un entero positivo' });
     }
 
-    const tokenHash = crypto.createHash('sha256').update(coincidencia[1]).digest('hex');
+    const tokenHash = calcularHashToken(token);
 
     let conexion;
     let idSesionRegistro = null;
@@ -1468,6 +1377,7 @@ app.post('/reservas', detectorBots, async (req, res) => {
             return res.status(404).json({ mensaje: 'El boleto no existe' });
         }
 
+        // Se comprueba la compra confirmada antes de revisar reservas, porque un boleto vendido ya no está disponible.
         const [compras] = await conexion.execute(
             `SELECT Id_Compra FROM compra WHERE Id_Boleto = ? AND Estado_Compra = 'CONFIRMADA' FOR UPDATE`,
             [idBoleto]
@@ -1483,6 +1393,7 @@ app.post('/reservas', detectorBots, async (req, res) => {
             [idBoleto]
         );
 
+        // Una vez marcadas las reservas vencidas, cualquier reserva activa restante impide reservar ese boleto.
         const [reservas] = await conexion.execute(
             `SELECT Id_Reserva FROM reserva WHERE Id_Boleto = ? AND Estado = 'ACTIVA' FOR UPDATE`,
             [idBoleto]
@@ -1520,7 +1431,7 @@ app.post('/reservas', detectorBots, async (req, res) => {
     } catch (error) {
         if (conexion) await conexion.rollback();
         console.error('Error al reservar:', error.code || error.name);
-        
+
         if (idSesionRegistro) {
             registrarSolicitud({
                 idSesion: idSesionRegistro,
@@ -1539,32 +1450,26 @@ app.post('/reservas', detectorBots, async (req, res) => {
     }
 });
 
-// Autoriza la comprobación previa del navegador para la ruta de compras.
-app.options('/compras', (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.sendStatus(204);
-});
+app.options('/compras', responderPreflight('POST, OPTIONS', 'Content-Type, Authorization'));
 
 // Valida la reserva de la sesión y registra la compra simulada cuando corresponde.
+// El cliente envía Id_Reserva. La ruta obtiene de esa reserva el boleto y verifica que pertenezca a la sesión.
 app.post('/compras', detectorBots, async (req, res) => {
     const fechaSolicitud = new Date();
     res.setHeader('Access-Control-Allow-Origin', '*');
 
-    const autorizacion = req.get('Authorization') || '';
-    const coincidencia = /^Bearer ([a-f0-9]{64})$/i.exec(autorizacion);
+    const token = leerTokenBearer(req);
 
-    if (!coincidencia) {
+    if (!token) {
         return res.status(401).json({ mensaje: 'Debes iniciar sesión' });
     }
 
     const idReserva = req.body?.Id_Reserva;
-    if (!Number.isSafeInteger(idReserva) || idReserva <= 0) {
+    if (!esEnteroPositivo(idReserva)) {
         return res.status(400).json({ mensaje: 'Id_Reserva debe ser un entero positivo' });
     }
 
-    const tokenHash = crypto.createHash('sha256').update(coincidencia[1]).digest('hex');
+    const tokenHash = calcularHashToken(token);
 
     let conexion;
     let idSesionRegistro = null;
@@ -1586,26 +1491,27 @@ app.post('/compras', detectorBots, async (req, res) => {
 
         idSesionRegistro = sesiones[0].Id_Sesion;
 
+        // El filtro por Id_Sesion impide confirmar la reserva de otra sesión aunque se conozca su identificador.
         const [reservas] = await conexion.execute(
             `SELECT Id_Boleto FROM reserva WHERE Id_Reserva = ? AND Id_Sesion = ?`,
             [idReserva, idSesionRegistro]
         );
 
         if (reservas.length === 0) {
-    await conexion.rollback();
-    conexion.release();
-    conexion = null;
+            await conexion.rollback();
+            conexion.release();
+            conexion = null;
 
-    const detectado = await registrarCompraInvalida(
-        idSesionRegistro
-    );
+            const detectado = await registrarCompraInvalida(
+                idSesionRegistro
+            );
 
-    return res.status(detectado ? 429 : 404).json({
-        mensaje: detectado
-            ? 'Patrón de compras reiteradas sin reserva válida'
-            : 'La reserva no existe para tu sesión'
-    });
-}
+            return res.status(detectado ? 429 : 404).json({
+                mensaje: detectado
+                    ? 'Patrón de compras reiteradas sin reserva válida'
+                    : 'La reserva no existe para tu sesión'
+            });
+        }
 
         idBoletoRegistro = reservas[0].Id_Boleto;
 
@@ -1619,21 +1525,22 @@ app.post('/compras', detectorBots, async (req, res) => {
             [idReserva, idSesionRegistro]
         );
 
+        // Si el UPDATE no modifica una fila, la reserva no se pudo confirmar y la transacción se revierte.
         if (actualizacion.affectedRows !== 1) {
-    await conexion.rollback();
-    conexion.release();
-    conexion = null;
+            await conexion.rollback();
+            conexion.release();
+            conexion = null;
 
-    const detectado = await registrarCompraInvalida(
-        idSesionRegistro
-    );
+            const detectado = await registrarCompraInvalida(
+                idSesionRegistro
+            );
 
-    return res.status(detectado ? 429 : 409).json({
-        mensaje: detectado
-            ? 'Patrón de compras reiteradas sin reserva válida'
-            : 'La reserva ya venció o no está activa'
-    });
-}
+            return res.status(detectado ? 429 : 409).json({
+                mensaje: detectado
+                    ? 'Patrón de compras reiteradas sin reserva válida'
+                    : 'La reserva ya venció o no está activa'
+            });
+        }
 
         const [resultado] = await conexion.execute(
             `INSERT INTO compra (Id_Sesion, Id_Boleto, Id_Reserva, Estado_Compra) VALUES (?, ?, ?, 'CONFIRMADA')`,
@@ -1642,7 +1549,7 @@ app.post('/compras', detectorBots, async (req, res) => {
 
         await conexion.commit();
 
-        // Registro de comportamiento asíncrono no bloqueante
+        // Registra la operación sin retrasar la respuesta al comprador.
         registrarSolicitud({
             idSesion: idSesionRegistro,
             tipoAccion: 'INTENTO_COMPRA',
@@ -1682,26 +1589,17 @@ app.post('/compras', detectorBots, async (req, res) => {
     }
 });
 
-// Autoriza la comprobación previa del navegador para los avisos de navegación.
-app.options('/navegacion', (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader(
-        'Access-Control-Allow-Headers',
-        'Content-Type, Authorization'
-    );
-    res.sendStatus(204);
-});
+// Detección de navegación rápida
+
+app.options('/navegacion', responderPreflight('POST, OPTIONS', 'Content-Type, Authorization'));
 
 // Patrón 3: analiza cambios rápidos entre vistas y puede agregar puntos de sospecha.
 app.post('/navegacion', async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
 
-    const coincidencia = /^Bearer ([a-f0-9]{64})$/i.exec(
-        req.get('Authorization') || ''
-    );
+    const token = leerTokenBearer(req);
 
-    if (!coincidencia) {
+    if (!token) {
         return res.status(401).json({
             mensaje: 'Debes iniciar sesión con un token válido'
         });
@@ -1720,9 +1618,7 @@ app.post('/navegacion', async (req, res) => {
     let marcaRegistro;
 
     try {
-        const tokenHash = crypto.createHash('sha256')
-            .update(coincidencia[1])
-            .digest('hex');
+        const tokenHash = calcularHashToken(token);
 
         const [sesiones] = await db.execute(
             `SELECT Id_Sesion FROM Sesion
@@ -1739,25 +1635,12 @@ app.post('/navegacion', async (req, res) => {
         }
 
         const idSesion = sesiones[0].Id_Sesion;
-        const [aprobados] = await db.execute(
-            `SELECT r.Id_Reto
-            FROM reto r
-            JOIN mitigacion m
-            ON m.Id_Mitigacion = r.Id_Mitigacion
-            JOIN analisis_comportamiento a
-            ON a.Id_Analisis = m.Id_Analisis
-            WHERE a.Id_Sesion = ?
-            AND r.Resultado = 'APROBADO'
-            LIMIT 1`,
-            [idSesion]
-        );
-
-        if (aprobados.length > 0) {
+        if (await sesionTieneRetoAprobado(db, idSesion)) {
             return res.json({
                 mensaje: 'Navegación permitida. Sesión con reto aprobado',
                 detectado: false
             });
-        }   
+        }
         const ahora = Date.now();
 
         estado = navegacionPorSesion.get(idSesion);
@@ -1777,6 +1660,7 @@ app.post('/navegacion', async (req, res) => {
             return res.json({ mensaje: 'Sin cambio de vista' });
         }
 
+        // La primera vista establece una referencia. Solo cuentan los cambios entre vistas distintas de menos de 500 ms.
         const anterior = estado.momento;
 
         if (
@@ -1799,6 +1683,7 @@ app.post('/navegacion', async (req, res) => {
         estado.vista = vista;
         estado.momento = ahora;
 
+        // Cuatro avisos pueden formar tres cambios. El aporte de 15 puntos tiene una pausa de 10 s entre registros.
         const detectado = estado.cambios.length === 3;
         const puedeRegistrar = estado.ultimoRegistro === null ||
             ahora - estado.ultimoRegistro >= 10000;
@@ -1823,62 +1708,43 @@ app.post('/navegacion', async (req, res) => {
             [idSesion]
         );
 
-        const [filas] = await conexion.execute(
-            `SELECT COALESCE(SUM(Puntuacion), 0) AS Total
-             FROM analisis_comportamiento
-             WHERE Id_Sesion = ?`,
-            [idSesion]
-        );
-
-        const acumulada = Number(filas[0].Total) + 15;
-        const nivel = acumulada >= 100
-            ? 'ALTO'
-            : acumulada >= 50 ? 'MEDIO' : 'BAJO';
-
+        const acumulada = await obtenerPuntaje(conexion, idSesion) + 15;
         // Frecuencia de los cuatro avisos de vista observados.
         const frecuencia = 4 / ((ahora - inicio) / 1000 || 0.001);
 
-        await conexion.execute(
-            `INSERT INTO analisis_comportamiento (
-                Id_Sesion, Inicio_Ventana, Fin_Ventana,
-                Total_Solicitudes, Patron_Detectado,
-                Nivel_Sospecha, Frecuencia_Acciones,
-                Puntuacion, Puntuacion_Acumulada
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                idSesion,
-                new Date(inicio),
-                new Date(ahora),
-                4,
-                'NAVEGACION_RAPIDA',
-                nivel,
-                frecuencia,
-                15,
-                acumulada
-            ]
-        );
+        await guardarAnalisis(conexion, {
+            idSesion,
+            inicio: new Date(inicio),
+            fin: new Date(ahora),
+            total: 4,
+            patron: 'NAVEGACION_RAPIDA',
+            frecuencia: frecuencia,
+            puntos: 15,
+            acumulada
+        });
 
         await conexion.commit();
         if (acumulada >= 100) {
-    conexion.release();
-    conexion = null;
+            conexion.release();
+            conexion = null;
 
-    const bloqueo = await activarBloqueoTemporal(idSesion);
+            const bloqueo = await activarBloqueoTemporal(idSesion);
 
-    if (!bloqueo) {
-        return res.status(401).json({
-            mensaje: 'La sesión ya no está activa. Inicia sesión nuevamente'
-        });
-    }
+            if (!bloqueo) {
+                return res.status(401).json({
+                    mensaje: 'La sesión ya no está activa. Inicia sesión nuevamente'
+                });
+            }
 
-    return res.status(403).json({
-        codigo: 'BLOQUEO_TEMPORAL',
-        mensaje: 'Usuario bloqueado durante cinco minutos por riesgo alto',
-        Bloqueado_Hasta: bloqueo.Bloqueado_Hasta,
-        Puntuacion_Acumulada: acumulada,
-        Requiere_Nuevo_Login: true
-    });
-}
+            return res.status(403).json({
+                codigo: 'BLOQUEO_TEMPORAL',
+                mensaje: 'Usuario bloqueado durante cinco minutos por riesgo alto',
+                Bloqueado_Hasta: bloqueo.Bloqueado_Hasta,
+                Puntuacion_Acumulada: acumulada,
+                Requiere_Nuevo_Login: true
+            });
+        }
+
         return res.json({
             mensaje: 'Navegación rápida detectada y registrada',
             detectado: true,
@@ -1913,28 +1779,19 @@ app.post('/navegacion', async (req, res) => {
     }
 });
 
-// Autoriza la comprobación previa del navegador para consultar un reto.
-app.options('/retos/:id', (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader(
-        'Access-Control-Allow-Headers',
-        'Content-Type, Authorization'
-    );
+// Consulta y respuesta del reto visual
 
-    res.sendStatus(204);
-});
+app.options('/retos/:id', responderPreflight('GET, OPTIONS', 'Content-Type, Authorization'));
 
 // Entrega el reto de la sesión sin incluir la respuesta correcta.
+// La consulta devuelve el reto de la sesión con sus opciones e intentos restantes. La opción correcta queda en MySQL.
 app.get('/retos/:id', async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'no-store');
 
-    const coincidencia = /^Bearer ([a-f0-9]{64})$/i.exec(
-        req.get('Authorization') || ''
-    );
+    const token = leerTokenBearer(req);
 
-    if (!coincidencia) {
+    if (!token) {
         return res.status(401).json({
             mensaje: 'Debes iniciar sesión con un token válido'
         });
@@ -1942,16 +1799,14 @@ app.get('/retos/:id', async (req, res) => {
 
     const idReto = Number(req.params.id);
 
-    if (!Number.isSafeInteger(idReto) || idReto <= 0) {
+    if (!esEnteroPositivo(idReto)) {
         return res.status(400).json({
             mensaje: 'El identificador del reto no es válido'
         });
     }
 
     try {
-        const tokenHash = crypto.createHash('sha256')
-            .update(coincidencia[1])
-            .digest('hex');
+        const tokenHash = calcularHashToken(token);
 
         const [sesiones] = await db.execute(
             `SELECT Id_Sesion
@@ -2040,28 +1895,17 @@ app.get('/retos/:id', async (req, res) => {
     }
 });
 
-// Autoriza la comprobación previa del navegador para responder el reto.
-app.options('/retos/:id/responder', (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader(
-        'Access-Control-Allow-Headers',
-        'Content-Type, Authorization'
-    );
-
-    res.sendStatus(204);
-});
+app.options('/retos/:id/responder', responderPreflight('POST, OPTIONS', 'Content-Type, Authorization'));
 
 // Valida la respuesta; al agotar intentos registra el patrón 7 y sus 50 puntos.
+// La respuesta al reto se valida y se guarda en una transacción antes de intentar una mitigación adicional.
 app.post('/retos/:id/responder', async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'no-store');
 
-    const coincidencia = /^Bearer ([a-f0-9]{64})$/i.exec(
-        req.get('Authorization') || ''
-    );
+    const token = leerTokenBearer(req);
 
-    if (!coincidencia) {
+    if (!token) {
         return res.status(401).json({
             mensaje: 'Debes iniciar sesión con un token válido'
         });
@@ -2070,7 +1914,7 @@ app.post('/retos/:id/responder', async (req, res) => {
     const idReto = Number(req.params.id);
     const idOpcion = req.body?.Id_Opcion;
 
-    if (!Number.isSafeInteger(idReto) || idReto <= 0) {
+    if (!esEnteroPositivo(idReto)) {
         return res.status(400).json({
             mensaje: 'El identificador del reto no es válido'
         });
@@ -2085,9 +1929,7 @@ app.post('/retos/:id/responder', async (req, res) => {
     let conexion;
 
     try {
-        const tokenHash = crypto.createHash('sha256')
-            .update(coincidencia[1])
-            .digest('hex');
+        const tokenHash = calcularHashToken(token);
 
         conexion = await db.getConnection();
         await conexion.beginTransaction();
@@ -2168,7 +2010,7 @@ app.post('/retos/:id/responder', async (req, res) => {
             );
 
             await conexion.commit();
- 
+
             return res.status(410).json({
                 mensaje: 'El reto ha vencido'
             });
@@ -2186,6 +2028,7 @@ app.post('/retos/:id/responder', async (req, res) => {
             ? JSON.parse(reto.Datos_Reto)
             : reto.Datos_Reto;
 
+        // Un identificador de opción ajeno al reto devuelve 400 antes de incrementar Intentos_Fallidos.
         const opcionExiste = datos.opciones.some(
             opcion => opcion.id === idOpcion
         );
@@ -2198,6 +2041,7 @@ app.post('/retos/:id/responder', async (req, res) => {
             });
         }
 
+        // Una opción correcta aprueba el reto y finaliza su mitigación. No se agregan puntos por esta respuesta.
         if (idOpcion === reto.Respuesta_Correcta) {
             await conexion.execute(
                 `UPDATE reto
@@ -2224,6 +2068,7 @@ app.post('/retos/:id/responder', async (req, res) => {
             });
         }
 
+        // Solo se suma un fallo al recibir una opción válida pero incorrecta. Max_Intentos se lee de MySQL.
         const fallidos = Number(reto.Intentos_Fallidos) + 1;
         const agotado = fallidos >= Number(reto.Max_Intentos);
 
@@ -2244,22 +2089,14 @@ app.post('/retos/:id/responder', async (req, res) => {
             ]
         );
 
+        // Los 50 puntos se registran cuando el reto agota sus intentos, no con cada error.
         if (agotado) {
             const idSesion = sesiones[0].Id_Sesion;
 
-            const [puntuaciones] = await conexion.execute(
-                `SELECT COALESCE(SUM(Puntuacion), 0) AS Total
-                FROM analisis_comportamiento
-                WHERE Id_Sesion = ?`,
-                [idSesion]
-            );
-
             const puntos = 50;
-            const acumulada = Number(puntuaciones[0].Total) + puntos;
+            const acumulada = await obtenerPuntaje(conexion, idSesion) + puntos;
 
-            const nivel = acumulada >= 100
-                ? 'ALTO'
-                : acumulada >= 50 ? 'MEDIO' : 'BAJO';
+            const nivel = obtenerNivelRiesgo(acumulada);
 
             await conexion.execute(
                 `INSERT INTO analisis_comportamiento (
@@ -2306,32 +2143,33 @@ app.post('/retos/:id/responder', async (req, res) => {
 
         await conexion.commit();
 
-                   if (agotado) {
-    // Los puntos y el resultado del reto ya quedaron guardados.
-    conexion.release();
-    conexion = null;
+        if (agotado) {
+            // Los puntos y el resultado del reto ya quedaron guardados.
+            conexion.release();
+            conexion = null;
 
-    const bloqueo = await activarBloqueoTemporal(
-        sesiones[0].Id_Sesion
-    );
+            // El bloqueo se intenta después de confirmar el resultado y liberar la conexión usada para responder el reto.
+            const bloqueo = await activarBloqueoTemporal(
+                sesiones[0].Id_Sesion
+            );
 
-    if (!bloqueo) {
-        return res.status(409).json({
-            mensaje: 'El reto quedó fallido, pero la sesión ya no está activa',
-            Resultado: 'FALLIDO',
-            Intentos_Restantes: 0
-        });
-    }
+            if (!bloqueo) {
+                return res.status(409).json({
+                    mensaje: 'El reto quedó fallido, pero la sesión ya no está activa',
+                    Resultado: 'FALLIDO',
+                    Intentos_Restantes: 0
+                });
+            }
 
-    return res.status(403).json({
-        codigo: 'BLOQUEO_TEMPORAL',
-        mensaje: 'Reto fallido. Usuario bloqueado durante cinco minutos',
-        Resultado: 'FALLIDO',
-        Intentos_Restantes: 0,
-        Bloqueado_Hasta: bloqueo.Bloqueado_Hasta,
-        Requiere_Nuevo_Login: true
-    });
-}
+            return res.status(403).json({
+                codigo: 'BLOQUEO_TEMPORAL',
+                mensaje: 'Reto fallido. Usuario bloqueado durante cinco minutos',
+                Resultado: 'FALLIDO',
+                Intentos_Restantes: 0,
+                Bloqueado_Hasta: bloqueo.Bloqueado_Hasta,
+                Requiere_Nuevo_Login: true
+            });
+        }
 
         return res.status(agotado ? 403 : 422).json({
             mensaje: agotado
@@ -2362,6 +2200,8 @@ app.post('/retos/:id/responder', async (req, res) => {
         if (conexion) conexion.release();
     }
 });
+
+// Inicio del servidor
 
 // Comprueba la conexión a MySQL antes de iniciar el servidor HTTP.
 async function iniciarServidor() {
