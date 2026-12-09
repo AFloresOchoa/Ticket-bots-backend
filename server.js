@@ -730,6 +730,7 @@ function obtenerIntentosRepetidos(req, idSesion, idBoleto, ahora) {
 // Evalúa el comportamiento de la sesión antes de procesar la reserva o la compra.
 async function detectorBots(req, res, next) {
     // La marca de tiempo se toma al entrar al detector, antes de consultar MySQL.
+    res.setHeader('Access-Control-Allow-Origin', '*');
     const ahora = Date.now();
     const token = leerTokenBearer(req);
 
@@ -803,7 +804,13 @@ async function detectorBots(req, res, next) {
 
         // Se toman cinco solicitudes para obtener cuatro diferencias entre marcas consecutivas.
         const ultimasSolicitudes = marcasDeTiempo.slice(-5);
-
+console.log('[Prueba de intervalos]', {
+    idSesion,
+    cantidad: ultimasSolicitudes.length,
+    intervalosMs: ultimasSolicitudes.slice(1).map(
+        (momento, indice) => momento - ultimasSolicitudes[indice]
+    )
+});
         if (tieneIntervalosCasiIdenticos(ultimasSolicitudes)) {
             await registrarIntervalos(idSesion, ultimasSolicitudes);
             patronesDetectados.push('INTERVALOS_CASI_IDENTICOS');
